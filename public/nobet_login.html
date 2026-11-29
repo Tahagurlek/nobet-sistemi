@@ -3,7 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Nöbet Sistemi - Giriş</title>
+    <title>Devran — Giriş</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#14213D">
+    <meta name="author" content="İsmail Taha Gürlek">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
@@ -15,27 +20,28 @@
             background: #fff; padding: 32px 28px; border-radius: 12px; width: 100%; max-width: 380px;
             border: 1px solid #E5E7EB; box-shadow: 0 10px 30px rgba(0,0,0,.06);
         }
-        .logo { margin-bottom: 24px; }
-        .logo-icon { display: none; }
-        .logo h1 { font-size: 20px; margin-bottom: 4px; }
+        .logo { margin-bottom: 24px; display: flex; align-items: center; gap: 14px; }
+        .logo img { width: 56px; height: 56px; flex: none; }
+        .logo h1 { font-size: 24px; letter-spacing: .2px; color: #14213D; }
         .logo p { color: #6B7280; }
+        .credit { margin-top: 18px; text-align: center; color: #9CA3AF; font-size: 12px; }
         .form-group { margin-bottom: 16px; }
         .form-group label { display: block; margin-bottom: 6px; color: #374151; font-weight: 600; font-size: 13px; }
         .form-group input {
             width: 100%; padding: 9px 11px; border: 1px solid #D1D5DB; border-radius: 6px; font: inherit;
         }
-        .form-group input:focus { outline: 2px solid #BFDBFE; border-color: #2563EB; }
+        .form-group input:focus { outline: 2px solid #F9C3AE; border-color: #14213D; }
         .btn {
-            width: 100%; padding: 10px; background: #2563EB; color: #fff; border: 0; border-radius: 6px;
+            width: 100%; padding: 10px; background: #14213D; color: #fff; border: 0; border-radius: 6px;
             font: inherit; font-weight: 600; cursor: pointer; margin-top: 4px;
         }
-        .btn:hover { background: #1D4ED8; }
+        .btn:hover { background: #22325A; }
         .error-message {
             background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; padding: 10px 12px;
             border-radius: 6px; margin-bottom: 16px;
         }
         .help-text { margin-top: 20px; padding-top: 16px; border-top: 1px solid #E5E7EB; color: #6B7280; font-size: 13px; }
-        .help-text a { color: #2563EB; }
+        .help-text a { color: #14213D; }
         .loading { display: none; color: #6B7280; margin-top: 12px; text-align: center; }
         .loading.show { display: block; }
     </style>
@@ -43,9 +49,8 @@
 <body>
     <div class="login-container">
         <div class="logo">
-            <div class="logo-icon">🏥</div>
-            <h1>Nöbet Sistemi</h1>
-            <p>Acil Servis Nöbet Yönetimi</p>
+            <img src="brand/devran-isaret.svg" alt="">
+            <div><h1>Devran</h1><p>Acil servis nöbet planlama</p></div>
         </div>
 
         <div id="error-container"></div>
@@ -85,6 +90,7 @@
                 Şifrenizi mi unuttunuz? <a href="#">Yönetici ile iletişime geçin</a>
             </p>
         </div>
+        <p class="credit">Devran · Geliştirici: İsmail Taha Gürlek</p>
     </div>
 
     <script>

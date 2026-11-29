@@ -1,4 +1,4 @@
-/* Acil Servis Nöbet Sistemi — arayüz.
+/* Devran — acil servis nöbet planlama arayüzü. Geliştirici: İsmail Taha Gürlek.
  * Tek veri kaynağı, üç görünüm: Çizelge, Nöbet İsimleri, Puantaj.
  * Davranışlar masaüstü uygulamasıyla (nobetprogramiV2/ui/app.js), kurallar sunucudaki model.py ile aynıdır.
  * Harici kütüphane kullanılmaz (CDN bağımlılığı yok). */
@@ -267,7 +267,9 @@
     var canPrev = EDIT || S.available.indexOf(S.ym) > 0;
     var canNext = EDIT || (S.available.indexOf(S.ym) >= 0 && S.available.indexOf(S.ym) < S.available.length - 1);
     $('top').innerHTML =
-      '<div class="brand"><b>' + esc(k.hastaneAdi || 'Nöbet Sistemi') + '</b><span>' + esc(k.birimAdi || '') + '</span></div>' +
+      '<div class="brand" title="Devran · Geliştirici: İsmail Taha Gürlek"><img src="brand/devran-isaret.svg" alt="Devran">' +
+      '<div><div class="bname">Devran' + (k.hastaneAdi ? '<small>' + esc(k.hastaneAdi) + '</small>' : '') + '</div>' +
+      '<span>' + esc(k.birimAdi || '') + '</span></div></div>' +
       '<div class="monthnav">' +
       '<button class="btn ghost icon" data-act="prev" ' + (canPrev ? '' : 'disabled') + ' aria-label="Önceki ay">‹</button>' +
       '<strong>' + (S.ym ? esc(ymLabel(S.ym)) : '—') + '</strong>' +
@@ -588,7 +590,8 @@
       '<div class="subtabs">' + SETTING_TABS.map(function (t) {
         return '<button class="btn' + (m.sub === t[0] ? ' on' : '') + '" data-sub="' + t[0] + '">' + t[1] + '</button>';
       }).join('') + '</div>' + body + '</div>' +
-      '<footer><button class="btn" data-m="cancel">' + (noSave ? 'Kapat' : 'Vazgeç') + '</button>' +
+      '<footer><span class="credit">Devran · Geliştirici: İsmail Taha Gürlek</span>' +
+      '<button class="btn" data-m="cancel">' + (noSave ? 'Kapat' : 'Vazgeç') + '</button>' +
       (noSave ? '' : '<button class="btn primary" data-sm="save">Kaydet</button>') + '</footer></div>';
   }
 

@@ -1,4 +1,4 @@
-"""Acil Servis Nöbet Sistemi — Flask sunucusu.
+"""Devran — acil servis nöbet planlama sistemi (Flask sunucusu). Geliştirici: İsmail Taha Gürlek.
 
 Ortam değişkenleri:
   MONGODB_URI      MongoDB Atlas bağlantısı (yoksa yerel SQLite kullanılır: sadece geliştirme için)

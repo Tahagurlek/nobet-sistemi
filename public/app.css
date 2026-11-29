@@ -5,8 +5,9 @@
   --line-strong: #D1D5DB;
   --text: #111827;
   --muted: #6B7280;
-  --primary: #2563EB;
-  --primary-soft: #EFF6FF;
+  --primary: #14213D;      /* Devran lacivert */
+  --primary-soft: #EEF0F6;
+  --accent: #F26B3A;       /* Devran turuncu */
   --danger: #DC2626;
   --excuse-bg: #FEE2E2;
   --excuse-text: #B91C1C;
@@ -37,7 +38,10 @@ button, input, select { font: inherit; color: inherit; }
   padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line);
   flex-wrap: wrap;
 }
-.brand b { display: block; font-size: 15px; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand img { width: 34px; height: 34px; flex: none; }
+.brand .bname { font-size: 17px; font-weight: 700; color: var(--primary); letter-spacing: .2px; line-height: 1.1; }
+.brand .bname small { font-size: 13px; font-weight: 600; color: var(--text); margin-left: 6px; }
 .brand span { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; }
 .monthnav { display: flex; align-items: center; gap: 4px; }
 .monthnav strong { min-width: 120px; text-align: center; font-size: 15px; }
@@ -62,7 +66,7 @@ button, input, select { font: inherit; color: inherit; }
 .btn:disabled { opacity: .5; cursor: default; }
 .btn.on { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 600; }
 .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
-.btn.primary:hover { background: #1D4ED8; }
+.btn.primary:hover { background: #22325A; }
 .btn.danger { color: var(--danger); }
 .btn.ghost { border-color: transparent; background: transparent; }
 .btn.icon { padding: 4px 8px; }
@@ -144,7 +148,7 @@ table { border-collapse: separate; border-spacing: 0; }
   user-select: none; background: var(--surface);
 }
 .edit .grid td.c { cursor: pointer; }
-.edit .grid td.c:hover { box-shadow: inset 0 0 0 2px #BFDBFE; }
+.edit .grid td.c:hover { box-shadow: inset 0 0 0 2px #F9C3AE; }
 .grid tr.hol td.c, .grid td.c.hol { background: var(--holiday-cell); }
 .grid td.c.ex { background: var(--excuse-bg); color: var(--excuse-text); font-size: 12px; }
 .grid td.c.sel { box-shadow: inset 0 0 0 2px var(--primary) !important; }
@@ -172,7 +176,8 @@ table { border-collapse: separate; border-spacing: 0; }
 .modal header { display: flex; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); }
 .modal header h2 { margin: 0; font-size: 16px; flex: 1; }
 .modal .body { padding: 14px 18px; }
-.modal footer { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 18px; border-top: 1px solid var(--line); }
+.modal footer .credit { margin-right: auto; color: var(--muted); font-size: 12px; }
+.modal footer { display: flex; gap: 8px; justify-content: flex-end; align-items: center; padding: 12px 18px; border-top: 1px solid var(--line); }
 .modal p.note { color: var(--muted); margin: 0 0 12px; }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field label { color: var(--muted); font-size: 12px; }
@@ -180,7 +185,7 @@ table { border-collapse: separate; border-spacing: 0; }
 input[type=text], input[type=password], select.in {
   border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 6px 8px; background: #fff; min-width: 0;
 }
-input[type=text]:focus, select.in:focus { outline: 2px solid #BFDBFE; border-color: var(--primary); }
+input[type=text]:focus, select.in:focus { outline: 2px solid #F9C3AE; border-color: var(--accent); }
 input[type=color] { width: 34px; height: 30px; padding: 2px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: #fff; cursor: pointer; }
 .ptable { width: 100%; border-collapse: collapse; }
 .ptable th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px 6px; }

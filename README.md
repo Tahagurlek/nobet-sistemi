@@ -1,4 +1,8 @@
-# Acil Servis Nöbet Sistemi
+# Devran
+
+<img src="public/brand/devran-isaret.svg" width="72" alt="Devran">
+
+Acil servis nöbet planlama sistemi. Geliştirici: **İsmail Taha Gürlek**.
 
 Tarayıcıdan kullanılan aylık nöbet planlama uygulaması. Tek veri kaynağı, üç görünüm:
 
