@@ -1,4 +1,4 @@
-/* Devran — acil servis nöbet planlama arayüzü. Geliştirici: İsmail Taha Gürlek.
+/* Devran — Nöbet Çizelgesi Planlayıcısı (arayüz). Geliştirici: İsmail Taha Gürlek.
  * Tek veri kaynağı, üç görünüm: Çizelge, Nöbet İsimleri, Puantaj.
  * Davranışlar masaüstü uygulamasıyla (nobetprogramiV2/ui/app.js), kurallar sunucudaki model.py ile aynıdır.
  * Harici kütüphane kullanılmaz (CDN bağımlılığı yok). */
