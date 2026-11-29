@@ -15,19 +15,27 @@ Excel çıktıları `templates/` klasöründeki şablonların üzerine yazılır
 |---|---|
 | `app.py` | Flask sunucusu: giriş, veri kaydetme, yayınlama, Excel indirme |
 | `model.py` | Veri yapısı ve kurallar (sıralama, Türkçe büyük harf, eski verinin taşınması) |
-| `exports.py` | Üç Excel çıktısı |
+| `exports.py` | Üç Excel çıktısı (hücre konumları masaüstü uygulamasıyla aynı) |
+| `auth.py` | Şifre hash'leme (PBKDF2, masaüstüyle aynı yöntem) |
 | `public/` | Tarayıcı arayüzü (harici kütüphane yok). Yalnızca bu klasör dışarıya açıktır |
 
 Hekimler sabit bir kimlikle tutulur; ad değişikliği nöbetleri etkilemez. Kaydı olan hekim silinirse pasif yapılır.
-Hastane adı, imza alanları, mazeret kodları ve renkler arayüzdeki **Ayarlar** penceresinden değiştirilir.
+Hastane adı, imza alanları, nöbet tipleri, mazeret kodları, kurallar ve renkler arayüzdeki **Ayarlar** penceresinden
+değiştirilir. Ayarlar masaüstü uygulamasının (`nobetprogramiV2`) `config.json` yapısıyla aynıdır: **Ayarlar → Yedek ve dosyalar →
+config.json yükle** ile masaüstündeki ayarlar web'e aktarılabilir.
+
+Pratisyen hesapları yalnızca yayınlanmış çizelgeyi ve isim listesini görür; puantaj, TC numaraları ve Excel çıktıları yöneticiye özeldir.
 
 ## Ortam değişkenleri (Render → Environment)
 
 | Değişken | Açıklama |
 |---|---|
 | `MONGODB_URI` | MongoDB Atlas bağlantısı (yoksa yerel SQLite: yalnızca geliştirme için) |
-| `ADMIN_PASSWORD` | `admin` hesabının şifresi |
-| `USER_PASSWORD` | `pratisyen` hesabının şifresi |
+| `ADMIN_PASSWORD` | `admin` hesabının şifresi (acil durum girişi, arayüzden silinemez) |
+| `USER_PASSWORD` | `pratisyen` hesabının şifresi (isteğe bağlı) |
+
+Diğer kullanıcılar **Ayarlar → Kullanıcılar**'dan eklenir; şifreleri hash'lenerek veritabanında tutulur.
+Şifresi değişen veya silinen kullanıcının açık oturumları kapanır.
 | `SECRET_KEY` | Oturum anahtarı (uzun rastgele metin) |
 
 ## Yerelde çalıştırma

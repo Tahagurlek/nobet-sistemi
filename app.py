@@ -2,8 +2,9 @@
 
 Ortam değişkenleri:
   MONGODB_URI      MongoDB Atlas bağlantısı (yoksa yerel SQLite kullanılır: sadece geliştirme için)
-  ADMIN_PASSWORD   yönetici (admin) şifresi
-  USER_PASSWORD    pratisyen (görüntüleme) şifresi
+  ADMIN_PASSWORD   "admin" hesabının şifresi (acil durum girişi; Ayarlar'dan silinemez)
+  USER_PASSWORD    "pratisyen" hesabının şifresi (isteğe bağlı)
+Diğer kullanıcılar Ayarlar → Kullanıcılar'dan eklenir; şifreleri hash'lenerek veritabanında tutulur.
   SECRET_KEY       oturum anahtarı
   INSECURE_COOKIES=1  yerel http testinde çerezlerin çalışması için
 """
@@ -20,6 +21,7 @@ from functools import wraps
 
 from flask import Flask, jsonify, redirect, request, send_file, send_from_directory, session
 
+import auth
 import exports
 import model
 
@@ -35,15 +37,15 @@ app.config.update(
     MAX_CONTENT_LENGTH=4 * 1024 * 1024,
 )
 
-# ================== KULLANICILAR ==================
-# Şifreler ortam değişkenlerinden okunur; ayarlanmamış hesap kapalıdır.
-USERS = {}
+# ================== SUNUCU HESAPLARI ==================
+# Ortam değişkenindeki hesaplar her zaman çalışır (veritabanı kullanıcıları silinse bile giriş yapılabilsin).
+ENV_USERS = {}
 if os.environ.get('ADMIN_PASSWORD'):
-    USERS['admin'] = {'password': os.environ['ADMIN_PASSWORD'], 'role': 'admin'}
+    ENV_USERS['admin'] = {'password': os.environ['ADMIN_PASSWORD'], 'role': 'admin'}
 if os.environ.get('USER_PASSWORD'):
-    USERS['pratisyen'] = {'password': os.environ['USER_PASSWORD'], 'role': 'user'}
-if not USERS:
-    print('⚠️  ADMIN_PASSWORD / USER_PASSWORD ayarlanmamış: giriş kapalı')
+    ENV_USERS['pratisyen'] = {'password': os.environ['USER_PASSWORD'], 'role': 'user'}
+if not ENV_USERS:
+    print('⚠️  ADMIN_PASSWORD ayarlanmamış: yalnızca veritabanındaki kullanıcılar giriş yapabilir')
 
 
 # ================== DEPOLAMA ==================
@@ -169,6 +171,27 @@ else:
 
 WORKING = 'working'
 PUBLISHED_PREFIX = 'published:'
+USERS_DOC = 'users'
+ROLES = ('admin', 'user')
+USERNAME_RE = re.compile(r'^[A-Za-z0-9._-]{2,32}$')
+MIN_PASSWORD = 8
+
+
+def db_users():
+    data, rev = store.load(USERS_DOC)
+    return (data or {}).get('users', []), rev
+
+
+def find_user(username):
+    """Geçerli hesabı döndürür: {'username', 'role', 'stamp', 'source'} ya da None."""
+    for u in db_users()[0]:
+        if u['username'] == username:
+            return {'username': username, 'role': u['role'], 'stamp': u['stamp'], 'source': 'db', 'hash': u['hash']}
+    env = ENV_USERS.get(username)
+    if env:
+        return {'username': username, 'role': env['role'], 'stamp': auth.fingerprint(env['password']),
+                'source': 'env', 'password': env['password']}
+    return None
 
 
 def load_working():
@@ -200,7 +223,7 @@ def published_all():
 
 def make_snapshot(doc, ym, published_at):
     return {
-        'version': 2,
+        'version': 3,
         'ym': ym,
         'publishedAt': published_at,
         'settings': doc['settings'],
@@ -244,19 +267,45 @@ def validate_doc(doc):
         hol = m.get('holidays', [])
         if not isinstance(hol, list) or not all(isinstance(d, int) and 1 <= d <= 31 for d in hol):
             raise ValueError('Tatil listesi hatalı')
-    settings = doc.get('settings')
-    if not isinstance(settings, dict):
+    if not isinstance(doc.get('settings'), dict):
         raise ValueError('Ayarlar hatalı')
     doc = model.normalize(doc)
-    for key, val in doc['settings']['colors'].items():
-        if not re.fullmatch(r'#[0-9A-Fa-f]{6}', str(val)):
-            raise ValueError('Renk ayarı hatalı: %s' % key)
-    excuses = doc['settings']['excuses']
-    if not isinstance(excuses, list) or not all(
-            isinstance(e, dict) and re.fullmatch(r'[A-ZÇĞİÖŞÜ]{1,4}', str(e.get('code', '')))
-            for e in excuses):
-        raise ValueError('Mazeret kodları hatalı (1-4 büyük harf)')
+    validate_settings(doc['settings'])
     return doc
+
+
+HEX_RE = re.compile(r'^#[0-9A-Fa-f]{6}$')
+
+
+def validate_settings(s):
+    for key in ('mazeretRengi', 'tatilRengi'):
+        if not HEX_RE.match(str(s.get(key))):
+            raise ValueError('Renk ayarı hatalı: %s' % key)
+    if not all(HEX_RE.match(str(c)) for c in s.get('renkPaleti', [])):
+        raise ValueError('Renk paleti hatalı')
+    codes = set()
+    types = s.get('nobetTipleri')
+    if not isinstance(types, list) or not types:
+        raise ValueError('En az bir nöbet tipi gerekli')
+    for t in types:
+        if not isinstance(t, dict) or not re.fullmatch(r'[0-9A-Za-z]{1,3}', str(t.get('kod', ''))):
+            raise ValueError('Nöbet tipi kodu 1-3 harf/rakam olmalı')
+        try:
+            hours = float(t.get('saat'))
+        except (TypeError, ValueError):
+            raise ValueError('Nöbet saati sayı olmalı: %s' % t.get('kod'))
+        if not 0 < hours <= 48:
+            raise ValueError('Nöbet saati 0-48 arasında olmalı: %s' % t.get('kod'))
+        t['kod'] = str(t['kod'])
+        codes.add(t['kod'])
+    for e in s.get('mazeretKodlari') or []:
+        if not isinstance(e, dict) or not re.fullmatch(r'[A-ZÇĞİÖŞÜ]{1,4}', str(e.get('kod', ''))):
+            raise ValueError('Mazeret kodu 1-4 büyük harf olmalı: %s' % (e.get('kod') if isinstance(e, dict) else e))
+        if e['kod'] in codes:
+            raise ValueError('Aynı kod iki kez kullanılmış: %s' % e['kod'])
+        codes.add(e['kod'])
+    if not isinstance(s.get('unvanlar'), list) or not all(isinstance(u, str) for u in s['unvanlar']):
+        raise ValueError('Unvan listesi hatalı')
 
 
 # ================== YARDIMCILAR ==================
@@ -266,9 +315,13 @@ def require(role=None):
         def wrapper(*a, **kw):
             if 'role' not in session:
                 return jsonify({'success': False, 'message': 'Oturum kapalı'}), 401
-            if role and session['role'] != role:
-                return jsonify({'success': False, 'message': 'Yetkiniz yok'}), 403
             try:
+                user = find_user(session.get('username'))
+                if not user or user['stamp'] != session.get('stamp') or user['role'] != session['role']:
+                    session.clear()
+                    return jsonify({'success': False, 'message': 'Oturum sona erdi. Tekrar giriş yapın.'}), 401
+                if role and session['role'] != role:
+                    return jsonify({'success': False, 'message': 'Yetkiniz yok'}), 403
                 return fn(*a, **kw)
             except StorageUnavailable:
                 return jsonify({'success': False,
@@ -301,11 +354,25 @@ def login():
     data = request.get_json(silent=True) or {}
     username = str(data.get('username') or '')
     password = str(data.get('password') or '')
-    user = USERS.get(username)
-    if user and password and hmac.compare_digest(user['password'], password):
+    try:
+        user = find_user(username)
+    except StorageUnavailable:
+        user = None
+        env = ENV_USERS.get(username)   # veritabanı kapalıyken de sunucu hesabıyla girilebilsin
+        if env:
+            user = {'username': username, 'role': env['role'], 'source': 'env',
+                    'stamp': auth.fingerprint(env['password']), 'password': env['password']}
+    ok = False
+    if user and password:
+        if user['source'] == 'db':
+            ok = auth.verify_password(password, user['hash'])
+        else:
+            ok = hmac.compare_digest(user['password'].encode('utf-8'), password.encode('utf-8'))
+    if ok:
         session.clear()
         session['username'] = username
         session['role'] = user['role']
+        session['stamp'] = user['stamp']
         return jsonify({'success': True, 'role': user['role']})
     _failed.setdefault(ip, []).append(time.time())
     return jsonify({'success': False, 'message': 'Kullanıcı adı veya şifre hatalı'}), 401
@@ -320,7 +387,14 @@ def logout():
 @app.route('/api/check-auth', methods=['GET'])
 def check_auth():
     if 'role' in session:
-        return jsonify({'authenticated': True, 'username': session['username'], 'role': session['role']})
+        try:
+            user = find_user(session.get('username'))
+        except StorageUnavailable:
+            # Veritabanı geçici olarak kapalıysa oturumu kapatma; veri istekleri ayrıca hata gösterir
+            return jsonify({'authenticated': True, 'username': session['username'], 'role': session['role']})
+        if user and user['stamp'] == session.get('stamp') and user['role'] == session['role']:
+            return jsonify({'authenticated': True, 'username': session['username'], 'role': session['role']})
+        session.clear()
     return jsonify({'authenticated': False})
 
 
@@ -368,17 +442,22 @@ def get_published():
     snaps = published_all()
     available = sorted(snaps)
     ym = request.args.get('ym') or (available[-1] if available else None)
-    return jsonify({'success': True, 'available': available, 'data': snaps.get(ym)})
+    snap = snaps.get(ym)
+    if snap and session['role'] != 'admin':
+        snap = dict(snap, physicians=[{k: v for k, v in p.items() if k != 'tc'} for p in snap['physicians']])
+    if snap:
+        snap = dict(snap, settings=model.normalize_settings(snap.get('settings')))
+    return jsonify({'success': True, 'available': available, 'data': snap})
 
 
 @app.route('/api/export/<kind>', methods=['GET'])
-@require()
+@require('admin')
 def export(kind):
     builder = exports.BUILDERS.get(kind)
     ym = request.args.get('ym', '')
     if not builder or not YM_RE.match(ym):
         return jsonify({'success': False, 'message': 'Geçersiz istek'}), 400
-    if session['role'] == 'admin' and request.args.get('source') != 'published':
+    if request.args.get('source') != 'published':
         doc, _ = load_working()
     else:
         snap = published_all().get(ym)
@@ -389,6 +468,86 @@ def export(kind):
     buf, filename = builder(doc, ym)
     return send_file(buf, as_attachment=True, download_name=filename,
                      mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+
+@app.route('/api/settings/from-config', methods=['POST'])
+@require('admin')
+def settings_from_config():
+    """Masaüstü uygulamasının config.json dosyasını web ayarına çevirir (kaydetmez, önizleme döner)."""
+    cfg = request.get_json(silent=True)
+    if not isinstance(cfg, dict) or 'kurum' not in cfg:
+        return jsonify({'success': False, 'message': 'Bu dosya masaüstü uygulamasının config.json dosyası değil'}), 400
+    try:
+        s = model.settings_from_config(cfg)
+        validate_settings(s)
+    except (ValueError, TypeError, KeyError, AttributeError) as e:
+        return jsonify({'success': False, 'message': 'config.json okunamadı: %s' % e}), 400
+    return jsonify({'success': True, 'settings': s})
+
+
+# ================== KULLANICILAR ==================
+def users_payload():
+    users = [{'username': u['username'], 'role': u['role'], 'source': 'db'} for u in db_users()[0]]
+    names = {u['username'] for u in users}
+    users += [{'username': n, 'role': e['role'], 'source': 'env'} for n, e in ENV_USERS.items() if n not in names]
+    return sorted(users, key=lambda u: (u['role'] != 'admin', u['username'].lower()))
+
+
+def admin_count(users):
+    return sum(1 for u in users if u['role'] == 'admin') + sum(1 for e in ENV_USERS.values() if e['role'] == 'admin')
+
+
+@app.route('/api/users', methods=['GET'])
+@require('admin')
+def list_users():
+    return jsonify({'success': True, 'users': users_payload(), 'minPassword': MIN_PASSWORD})
+
+
+@app.route('/api/users', methods=['POST'])
+@require('admin')
+def save_user():
+    body = request.get_json(silent=True) or {}
+    username = str(body.get('username') or '').strip()
+    password = str(body.get('password') or '')
+    role = body.get('role')
+    if not USERNAME_RE.match(username):
+        return jsonify({'success': False, 'message': 'Kullanıcı adı 2-32 karakter olmalı (harf, rakam, . _ -)'}), 400
+    if username in ENV_USERS:
+        return jsonify({'success': False, 'message': '"%s" sunucu ayarındaki hesap; şifresi Render → Environment'
+                                                     'dan değiştirilir.' % username}), 400
+    if role not in ROLES:
+        return jsonify({'success': False, 'message': 'Geçersiz rol'}), 400
+    if len(password) < MIN_PASSWORD:
+        return jsonify({'success': False, 'message': 'Şifre en az %d karakter olmalı' % MIN_PASSWORD}), 400
+    users, rev = db_users()
+    users = [u for u in users if u['username'] != username]
+    if role != 'admin' and admin_count(users) == 0:
+        return jsonify({'success': False, 'message': 'Son yönetici hesabının rolü değiştirilemez'}), 400
+    users.append({'username': username, 'role': role, 'hash': auth.hash_password(password),
+                  'stamp': secrets.token_hex(8)})
+    try:
+        store.save(USERS_DOC, {'users': users}, rev)
+    except Conflict:
+        return jsonify({'success': False, 'message': 'Kullanıcılar başka bir yerde değişti, tekrar deneyin'}), 409
+    return jsonify({'success': True, 'users': users_payload()})
+
+
+@app.route('/api/users/<username>', methods=['DELETE'])
+@require('admin')
+def delete_user(username):
+    if username == session['username']:
+        return jsonify({'success': False, 'message': 'Kendi hesabınızı silemezsiniz'}), 400
+    if username in ENV_USERS:
+        return jsonify({'success': False, 'message': 'Sunucu ayarındaki hesap buradan silinemez'}), 400
+    users, rev = db_users()
+    rest = [u for u in users if u['username'] != username]
+    if admin_count(rest) == 0:
+        return jsonify({'success': False, 'message': 'Son yönetici hesabı silinemez'}), 400
+    try:
+        store.save(USERS_DOC, {'users': rest}, rev)
+    except Conflict:
+        return jsonify({'success': False, 'message': 'Kullanıcılar başka bir yerde değişti, tekrar deneyin'}), 409
+    return jsonify({'success': True, 'users': users_payload()})
 
 
 # ================== SAYFALAR ==================

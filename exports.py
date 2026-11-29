@@ -1,4 +1,5 @@
-"""Excel çıktıları: şablon dosyalarının (templates/) üzerine yazar, biçimi korur."""
+"""Excel çıktıları: templates/ içindeki şablonların üzerine yazar, biçimi korur.
+Hücre konumları ve kurallar masaüstü uygulamasıyla (nobet/excel/*.py) aynıdır."""
 import calendar
 import io
 import os
@@ -6,13 +7,14 @@ from copy import copy
 from datetime import datetime
 
 import openpyxl
-from openpyxl.styles import Alignment, PatternFill
+from openpyxl.styles import Alignment, Border, PatternFill
 from openpyxl.utils import get_column_letter
 
 import model
 
 TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'templates')
 WHITE = PatternFill(fill_type='solid', start_color='FFFFFF', end_color='FFFFFF')
+NO_FILL = PatternFill(fill_type=None)
 
 
 def _fill(hex_color):
@@ -41,40 +43,30 @@ def _copy_style(src, dst):
         dst.protection = copy(src.protection)
 
 
-def _shift_rows(ws, start, amount):
-    """amount > 0: `start` satırından önce satır ekler; amount < 0: `start`tan itibaren satır siler.
-    openpyxl birleştirilmiş hücreleri, satır yüksekliklerini ve yazdırma alanını kaydırmadığı için
-    bunları burada elle kaydırıyoruz."""
-    if amount == 0:
+def _insert_rows(ws, start, amount, style_row):
+    """`start` satırından önce `amount` satır ekler. openpyxl birleştirilmiş hücreleri, satır
+    yüksekliklerini ve yazdırma alanını kaydırmadığı için bunlar burada elle kaydırılır."""
+    if amount <= 0:
         return
-    end_deleted = start - amount - 1 if amount < 0 else None
-    merged = []
-    for rng in list(ws.merged_cells.ranges):
-        bounds = (rng.min_col, rng.min_row, rng.max_col, rng.max_row)
-        ws.unmerge_cells(str(rng))
-        merged.append(bounds)
+    merged = [(m.min_col, m.min_row, m.max_col, m.max_row) for m in ws.merged_cells.ranges]
+    for m in list(ws.merged_cells.ranges):
+        ws.unmerge_cells(str(m))
     heights = {r: d.height for r, d in ws.row_dimensions.items() if d.height is not None}
-
-    if amount > 0:
-        ws.insert_rows(start, amount)
-    else:
-        ws.delete_rows(start, -amount)
+    ws.insert_rows(start, amount)
 
     def move(r):
         return r + amount if r >= start else r
 
     for c1, r1, c2, r2 in merged:
-        if amount < 0 and r1 >= start and r2 <= end_deleted:
-            continue  # tamamen silinen alan
         ws.merge_cells(start_row=move(r1), start_column=c1, end_row=move(r2), end_column=c2)
-
     for r in list(ws.row_dimensions.keys()):
         ws.row_dimensions[r].height = None
     for r, h in heights.items():
-        if amount < 0 and start <= r <= end_deleted:
-            continue
         ws.row_dimensions[move(r)].height = h
-
+    for i in range(amount):
+        ws.row_dimensions[start + i].height = heights.get(style_row)
+        for col in range(1, ws.max_column + 1):
+            _copy_style(ws.cell(style_row, col), ws.cell(start + i, col))
     if ws.print_area:
         area = ws.print_area.split('!')[-1].replace('$', '')
         first, last = area.split(':')
@@ -83,176 +75,189 @@ def _shift_rows(ws, start, amount):
         ws.print_area = '%s:%s%d' % (first, col, move(row))
 
 
-def _month_context(doc, ym):
+def _ctx(doc, ym):
     doc = model.normalize(doc)
     year, mon = model.parse_ym(ym)
-    return doc, year, mon, model.days_in_month(ym), model.get_month(doc, ym)
+    return doc, doc['settings'], year, mon, model.days_in_month(ym), model.get_month(doc, ym)
 
 
 def _title(year, mon):
     return '%d %s AYI' % (year, model.MONTHS_TR[mon - 1])
 
 
+# ---------------------------------------------------------------- puantaj
+
+P_FIRST_ROW, P_SLOTS, P_DAY_COL, P_TOTAL_COL, P_LAST_COL = 4, 18, 5, 36, 41  # AJ = toplam saat
+
+
 def build_puantaj(doc, ym):
-    doc, year, mon, dim, month = _month_context(doc, ym)
-    settings = doc['settings']
-    kurum, imza = settings['kurum'], settings['imza']
-    excuses = model.excuse_map(settings)
-    physicians = model.puantaj_order(model.month_physicians(doc, ym), settings)
-    holiday_fill = _fill(settings['colors']['holiday'])
+    doc, s, year, mon, dim, month = _ctx(doc, ym)
+    kurum, imza = s['kurum'], s['imzaAlanlari']
+    hours, excuses = model.shift_hours(s), model.excuse_map(s)
+    upper = s.get('puantajBuyukHarf', True)
+    physicians = model.puantaj_order(model.month_physicians(doc, ym), s)
 
     wb = _load('puantaj.xlsx')
     ws = wb.worksheets[0]
     ws.title = model.MONTHS_TR[mon - 1]
+    ws['A1'].value = '\n'.join([
+        ' T.C.',
+        '%s VALİLİĞİ' % model.tr_upper(kurum['ilAdi']),
+        model.tr_upper(kurum['mudurluk']),
+        model.tr_upper(kurum['hastaneAdi']),
+        '%s  BİLDİRİMİ PUANTAJ ÇİZELGESİ' % _title(year, mon),
+    ])
+    ws['A2'].value = 'Birim Adı: %s' % kurum['birimAdi']
 
-    ws['A1'].value = ' T.C.\n%s VALİLİĞİ\n%s\n%s\n%s  BİLDİRİMİ PUANTAJ ÇİZELGESİ' % (
-        model.tr_upper(kurum['il']), kurum['mudurluk'], kurum['hastane'], _title(year, mon))
-    ws['A2'].value = 'Birim Adı: %s' % kurum['birim']
+    # Şablonda 18 hekim satırı var; fazlası için satır eklenir, az ise satırlar boş kalır (form düzeni korunur)
+    extra = max(0, len(physicians) - P_SLOTS)
+    _insert_rows(ws, P_FIRST_ROW + P_SLOTS, extra, P_FIRST_ROW + P_SLOTS - 1)
 
-    # İmza alanları (şablondaki sabit konumlar; satır kaydırmadan önce yazılır)
-    ws['M30'].value = imza['hazirlayanBaslik']
-    ws['J33'].value = imza['hazirlayanUnvan']
-    ws['AJ30'].value = imza['onayBaslik']
-    ws['AJ33'].value = imza['onayUnvan']
-    for cell, merge, name in (('J32', 'J32:P32', imza['hazirlayanAd']),
-                              ('AJ32', 'AJ32:AN32', imza['onayAd'])):
-        if name:
-            ws.merge_cells(merge)
-            ws[cell].value = name
-            ws[cell].alignment = Alignment(horizontal='center')
-
-    # Gün başlıkları (satır 3): ay kısa ise fazla günleri boşalt, tatilleri gölgele
+    holiday_fill = _fill(s['tatilRengi'])
     for day in range(1, 32):
-        cell = ws.cell(row=3, column=4 + day)
-        cell.value = day if day <= dim else None
-        cell.fill = holiday_fill if day <= dim and day in month['holidays'] else WHITE
+        c = ws.cell(3, P_DAY_COL + day - 1)
+        c.value = day if day <= dim else None
+        if day <= dim and day in month['holidays']:   # şablondaki diğer biçime dokunulmaz
+            c.fill = holiday_fill
 
-    # Hekim satırları: şablonda 4-21 arası 18 satır var
-    first, slots = 4, 18
-    needed = max(len(physicians), 1)
-    style_row = [ws.cell(row=first, column=c) for c in range(1, ws.max_column + 1)]
-    if needed > slots:
-        _shift_rows(ws, first + slots, needed - slots)
-        for r in range(first + slots, first + needed):
-            for src in style_row:
-                _copy_style(src, ws.cell(row=r, column=src.column))
-            ws.row_dimensions[r].height = ws.row_dimensions[first].height
-    elif needed < slots:
-        _shift_rows(ws, first + needed, needed - slots)
+    for i in range(P_SLOTS + extra):
+        row = P_FIRST_ROW + i
+        for col in range(1, P_LAST_COL + 1):
+            ws.cell(row, col).value = None
+        if i >= len(physicians):
+            continue
+        p = physicians[i]
+        ws.cell(row, 1).value = i + 1
+        ws.cell(row, 2).value = p.get('tc') or None
+        ws.cell(row, 3).value = model.tr_upper(p['name']) if upper else p['name']
+        ws.cell(row, 4).value = 'UZM.DR.' if model.is_specialist(p, s) else 'TABİP'
+        total = 0.0
+        for day in range(1, dim + 1):
+            v = month['schedule'].get('%s-%d' % (p['id'], day), '')
+            out = None
+            if v in hours:
+                out = model.num(hours[v])
+                total += hours[v]
+            elif v in excuses:
+                out = model.puantaj_code(excuses[v])
+            ws.cell(row, P_DAY_COL + day - 1).value = out
+        if s.get('puantajToplamSaatYaz') and total:
+            ws.cell(row, P_TOTAL_COL).value = model.num(total)
 
-    for i, p in enumerate(physicians):
-        row = first + i
-        ws.cell(row=row, column=1).value = i + 1
-        ws.cell(row=row, column=2).value = p.get('tc') or None
-        ws.cell(row=row, column=3).value = model.tr_upper(p['name'])
-        ws.cell(row=row, column=4).value = 'UZM.DR.' if model.is_specialist(p, settings) else 'TABİP'
-        for day in range(1, 32):
-            val = month['schedule'].get('%s-%d' % (p['id'], day), '') if day <= dim else ''
-            if val in model.SHIFT_HOURS:
-                out = int(val)
-            elif val in excuses:
-                out = excuses[val].get('puantaj') or None
-            else:
-                out = None
-            ws.cell(row=row, column=4 + day).value = out
-    if not physicians:
-        for c in range(1, 36):
-            ws.cell(row=first, column=c).value = None
+    # İmza alanları (şablondaki konumlar; eklenen satır kadar aşağı kayar)
+    ws.cell(33 + extra, 10).value = imza['hazirlayan']                      # J33
+    ws.cell(30 + extra, 36).value = '        ' + imza['harcamaYetkilisi']   # AJ30
+    ws.cell(33 + extra, 36).value = '           ' + imza['yonetici']        # AJ33
+    for row, c1, c2, name in ((32 + extra, 10, 16, imza.get('hazirlayanAd')),   # J32:P32
+                              (32 + extra, 36, 40, imza.get('yoneticiAd'))):    # AJ32:AN32
+        if name:
+            ws.merge_cells(start_row=row, start_column=c1, end_row=row, end_column=c2)
+            ws.cell(row, c1).value = name
+            ws.cell(row, c1).alignment = Alignment(horizontal='center')
 
     return _save(wb), 'Puantaj_%s_%d.xlsx' % (model.MONTHS_TR[mon - 1], year)
 
 
-def _date_rows(ws, first_row, year, mon, dim, holidays, holiday_fill, clear_cols):
+# ---------------------------------------------------------------- renkli liste
+
+R_HEADER, R_FIRST_DAY, R_FIRST_COL, R_TEMPLATE_COLS = 9, 10, 3, 13   # şablonda C..O
+
+
+def build_renkli(doc, ym):
+    doc, s, year, mon, dim, month = _ctx(doc, ym)
+    hours, excuses = model.shift_hours(s), model.excuse_map(s)
+    physicians = model.month_physicians(doc, ym)
+
+    wb = _load('nobetprogramirenkli.xlsx')
+    ws = wb['Nöbet listesi']
+    used = max(R_TEMPLATE_COLS, len(physicians))
+    for i in range(used):
+        col = R_FIRST_COL + i
+        head = ws.cell(R_HEADER, col)
+        if i >= R_TEMPLATE_COLS:   # şablondan fazla hekim: ilk sütunun biçimini kopyala
+            _copy_style(ws.cell(R_HEADER, R_FIRST_COL), head)
+            ws.column_dimensions[get_column_letter(col)].width = ws.column_dimensions['C'].width
+            for r in range(R_FIRST_DAY, R_FIRST_DAY + 31):
+                _copy_style(ws.cell(r, R_FIRST_COL), ws.cell(r, col))
+        if i < len(physicians):
+            head.value = physicians[i].get('displayName') or physicians[i]['name']
+            head.fill = _fill(physicians[i]['color'])
+        else:                      # şablonda boş kalan sütun: tamamen temizle
+            for r in [R_HEADER] + list(range(R_FIRST_DAY, R_FIRST_DAY + 31)):
+                c = ws.cell(r, col)
+                c.value, c.fill, c.border = None, NO_FILL, Border()
+
+    holiday_fill = _fill(s['tatilRengi'])
+    excuse_fill = _fill(s['mazeretRengi'])
     for day in range(1, 32):
-        row = first_row + day - 1
-        a, b = ws.cell(row=row, column=1), ws.cell(row=row, column=2)
-        if day <= dim:
-            a.value = datetime(year, mon, day)
-            a.number_format = 'DD.MM.YYYY'
-            b.value = model.DAYS_TR[calendar.weekday(year, mon, day)]
-            b.fill = holiday_fill if day in holidays else WHITE
-        else:
+        row = R_FIRST_DAY + day - 1
+        a, b = ws.cell(row, 1), ws.cell(row, 2)
+        if day > dim:
             a.value = b.value = None
-            b.fill = WHITE
-        for col in clear_cols:
-            ws.cell(row=row, column=col).value = None
+            b.fill = NO_FILL
+            for i in range(len(physicians)):
+                ws.cell(row, R_FIRST_COL + i).value = None
+                ws.cell(row, R_FIRST_COL + i).fill = NO_FILL
+            continue
+        a.value = datetime(year, mon, day)
+        a.number_format = 'DD.MM.YYYY'
+        b.value = model.DAYS_TR[calendar.weekday(year, mon, day)]
+        b.fill = holiday_fill if day in month['holidays'] else WHITE
+        for i, p in enumerate(physicians):
+            c = ws.cell(row, R_FIRST_COL + i)
+            v = month['schedule'].get('%s-%d' % (p['id'], day), '')
+            c.value = None
+            if v in hours:
+                c.fill = _fill(p['color'])
+                if hours[v] < 24:
+                    c.value = model.num(hours[v])
+                    c.alignment = Alignment(horizontal='center', vertical='center')
+            elif v in excuses:
+                c.fill = excuse_fill
+            else:
+                c.fill = WHITE
+
+    return _save(wb), 'Nobet_Listesi_%s_%d.xlsx' % (model.MONTHS_TR[mon - 1], year)
+
+
+# ---------------------------------------------------------------- nöbet isimleri
+
+I_FIRST_DAY, I_NOBET_COLS = 7, (4, 5, 6)   # D, E, F
 
 
 def build_isimler(doc, ym):
-    doc, year, mon, dim, month = _month_context(doc, ym)
-    settings = doc['settings']
-    kurum = settings['kurum']
+    doc, s, year, mon, dim, month = _ctx(doc, ym)
+    kurum = s['kurum']
     rows, doctors = model.isimler_rows(doc, ym)
 
     wb = _load('nobetisimler_template.xlsx')
     ws = wb['Nöbet listesi']
     ws['A1'].value = 'T.C.'
-    ws['A2'].value = '%s VALİLİĞİ' % model.tr_upper(kurum['il'])
+    ws['A2'].value = '%s VALİLİĞİ' % model.tr_upper(kurum['ilAdi'])
     ws['A3'].value = model.tr_upper(kurum['mudurluk'])
-    ws['A4'].value = model.tr_upper(kurum['hastane'])
+    ws['A4'].value = model.tr_upper(kurum['hastaneAdi'])
     ws['A5'].value = '  %s NÖBET LİSTESİ' % _title(year, mon)
 
-    first = 7
-    _date_rows(ws, first, year, mon, dim, month['holidays'], _fill(settings['colors']['holiday']),
-               clear_cols=range(3, 8))
-    for r in rows:
-        row = first + r['day'] - 1
-        ws.cell(row=row, column=3).value = r['mesai'] or None
-        for i, name in enumerate(r['nobet']):
-            ws.cell(row=row, column=4 + i).value = name or None
+    holiday_fill = _fill(s['tatilRengi'])
+    for day in range(1, 32):
+        row = I_FIRST_DAY + day - 1
+        for col in range(1, 8):
+            ws.cell(row, col).value = None
+        if day > dim:
+            ws.cell(row, 2).fill = NO_FILL
+            continue
+        r = rows[day - 1]
+        ws.cell(row, 1).value = datetime(year, mon, day)
+        ws.cell(row, 1).number_format = 'DD.MM.YYYY'
+        ws.cell(row, 2).value = r['weekday']
+        ws.cell(row, 2).fill = holiday_fill if r['holiday'] else WHITE
+        ws.cell(row, 3).value = r['mesai'] or None
+        for col, name in zip(I_NOBET_COLS, r['nobet']):
+            ws.cell(row, col).value = name or None
     for i, name in enumerate(doctors):
-        ws.cell(row=first + i, column=7).value = name
+        ws.cell(I_FIRST_DAY + i, 7).value = name
 
     return _save(wb), 'Nobet_Isimleri_%s_%d.xlsx' % (model.MONTHS_TR[mon - 1], year)
 
 
-def build_renkli(doc, ym):
-    doc, year, mon, dim, month = _month_context(doc, ym)
-    settings = doc['settings']
-    excuses = model.excuse_map(settings)
-    physicians = model.month_physicians(doc, ym)
-    excuse_fill = _fill(settings['colors']['excuseExcel'])
-
-    wb = _load('nobetprogramirenkli.xlsx')
-    ws = wb['Nöbet listesi']
-    header, first, base_cols = 9, 10, 13   # şablonda C..O = 13 hekim sütunu
-
-    # Şablondan fazla hekim varsa son sütunun biçimini kopyala
-    last_col = 2 + base_cols
-    for i in range(base_cols, len(physicians)):
-        col = 3 + i
-        for row in range(header, first + 31):
-            _copy_style(ws.cell(row=row, column=last_col), ws.cell(row=row, column=col))
-        ws.column_dimensions[get_column_letter(col)].width = \
-            ws.column_dimensions[get_column_letter(last_col)].width or 11
-
-    used_cols = range(3, 3 + max(base_cols, len(physicians)))
-    _date_rows(ws, first, year, mon, dim, month['holidays'], _fill(settings['colors']['holiday']),
-               clear_cols=used_cols)
-    for col in used_cols:
-        ws.cell(row=header, column=col).value = None
-        ws.cell(row=header, column=col).fill = WHITE
-        for day in range(1, 32):
-            ws.cell(row=first + day - 1, column=col).fill = WHITE
-
-    for i, p in enumerate(physicians):
-        col = 3 + i
-        head = ws.cell(row=header, column=col)
-        head.value = p.get('displayName') or p['name']
-        head.fill = _fill(p['color'])
-        for day in range(1, dim + 1):
-            cell = ws.cell(row=first + day - 1, column=col)
-            val = month['schedule'].get('%s-%d' % (p['id'], day), '')
-            if val == '24':
-                cell.fill = _fill(p['color'])
-            elif val in ('16', '8'):
-                cell.fill = _fill(p['color'])
-                cell.value = int(val)
-                cell.alignment = Alignment(horizontal='center', vertical='center')
-            elif val in excuses:
-                cell.fill = excuse_fill
-
-    return _save(wb), 'Nobet_Listesi_%s_%d.xlsx' % (model.MONTHS_TR[mon - 1], year)
-
-
-BUILDERS = {'puantaj': build_puantaj, 'isimler': build_isimler, 'renkli': build_renkli}
+BUILDERS = {'puantaj': build_puantaj, 'renkli': build_renkli, 'isimler': build_isimler}
