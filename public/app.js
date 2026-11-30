@@ -448,7 +448,26 @@
     main.scrollTop = top; main.scrollLeft = left;
   }
 
+  function mixWhite(hex, amount) {
+    var h = (hex || '#D1D5DB').replace('#', ''), out = '#';
+    for (var i = 0; i < 3; i++) {
+      var c = parseInt(h.substr(i * 2, 2), 16);
+      out += ('0' + Math.round(c + (255 - c) * amount).toString(16)).slice(-2);
+    }
+    return out;
+  }
+
+  function applyTheme() {
+    // Ayarlar → Kurallar ve renkler → Tatil rengi: gün sütunu tam renk, boş hücreler açık tonu
+    if (!S.doc || !/^#[0-9A-Fa-f]{6}$/.test(cfg().tatilRengi || '')) return;
+    var root = document.documentElement.style, c = cfg().tatilRengi;
+    root.setProperty('--holiday', c);
+    root.setProperty('--holiday-cell', mixWhite(c, 0.55));
+    root.setProperty('--holiday-text', textColor(c));
+  }
+
   function render() {
+    applyTheme();
     renderTop(); renderToolbar(); renderStats(); renderMain(); renderModal();
   }
 
@@ -558,7 +577,7 @@
         '<div class="field"><label>Unvanlar (virgülle)</label><input type="text" data-sf="unvanlar" data-list="1" value="' + esc((d.unvanlar || []).join(', ')) + '"></div>' +
         f('uzmanAnahtarKelime', 'Uzman anahtar kelimesi') +
         '<div class="field"><label>Mazeret rengi (çizelge ve renkli liste)</label><input type="color" data-sf="mazeretRengi" value="' + esc(d.mazeretRengi) + '"></div>' +
-        '<div class="field"><label>Tatil rengi (Excel)</label><input type="color" data-sf="tatilRengi" value="' + esc(d.tatilRengi) + '"></div></div>' +
+        '<div class="field"><label>Tatil rengi (çizelge ve Excel)</label><input type="color" data-sf="tatilRengi" value="' + esc(d.tatilRengi) + '"></div></div>' +
         '<p class="note" style="margin-top:14px"><b>Günlük hekim sayısı renkleri</b> — çizelgede gün numarasının yanındaki sayı. ' +
         'Bu sayı ve üstü yeşil, sarı eşiği ile yeşil eşiğinin altı arası sarı, sarı eşiğinin altı kırmızı görünür.</p>' +
         '<div class="fields">' +

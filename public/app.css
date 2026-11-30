@@ -135,7 +135,8 @@ table { border-collapse: separate; border-spacing: 0; }
 .grid tbody th.can:hover { background: #F9FAFB; }
 .grid tbody th .dn { display: inline-block; width: 22px; }
 .grid tbody th .dw { color: var(--muted); font-weight: 500; font-size: 12px; display: inline-block; width: 32px; }
-.grid tbody tr.hol th { background: var(--holiday); }
+.grid tbody tr.hol th { background: var(--holiday); color: var(--holiday-text, inherit); }
+.grid tbody tr.hol th .dw { color: inherit; opacity: .75; }
 .badge {
   display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; text-align: center;
   font-size: 11px; font-weight: 600; line-height: 17px;
@@ -159,7 +160,7 @@ table { border-collapse: separate; border-spacing: 0; }
 .sheet th, .sheet td { border-right: 1px solid var(--line-strong); border-bottom: 1px solid var(--line-strong); padding: 4px 6px; white-space: nowrap; }
 .sheet tr > :first-child { border-left: 1px solid var(--line-strong); }
 .sheet thead th { position: sticky; top: 0; z-index: 2; background: #F3F4F6; border-top: 1px solid var(--line-strong); font-weight: 700; }
-.sheet td.hol, .sheet th.hol { background: var(--holiday); }
+.sheet td.hol, .sheet th.hol { background: var(--holiday); color: var(--holiday-text, inherit); }
 .sheet td.num { text-align: center; }
 .puantaj td.d, .puantaj th.d { width: 28px; min-width: 28px; text-align: center; padding: 4px 2px; }
 .edit .puantaj td.d { cursor: pointer; user-select: none; }
