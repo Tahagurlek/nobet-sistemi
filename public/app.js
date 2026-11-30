@@ -346,12 +346,19 @@
       (EDIT && S.tab !== 'isimler' ? '<span class="hint">İpucu: gün numarasına tıklayınca tatil işaretlenir · seçili hücrede 2/1/8/Del tuşları</span>' : '');
   }
 
+  function dayLevel(count) {
+    // 2 = yeşil (yeterli), 1 = sarı (az), 0 = kırmızı; eşikler Ayarlar → Kurallar ve renkler
+    var e = cfg().gunlukHekimEsik || {}, yesil = +e.yesil || 3, sari = +e.sari || 1;
+    return count >= yesil ? 2 : count >= sari ? 1 : 0;
+  }
+
   function cellView(p, v) {
     var hours = hoursMap();
     if (!v) return { cls: '', style: '', text: '', title: '' };
     if (hours.hasOwnProperty(v)) return { cls: '', style: 'background:' + p.color + ';color:' + textColor(p.color), text: v, title: '' };
     var ex = excuseOf(v);
-    if (ex) return { cls: ' ex', style: '', text: v === 'B' ? '' : v, title: ex.ad };
+    var mc = cfg().mazeretRengi || '#FEE2E2';   // Ayarlar → Kurallar ve renkler → Mazeret rengi
+    if (ex) return { cls: ' ex', style: 'background:' + mc + ';color:' + textColor(mc), text: v === 'B' ? '' : v, title: ex.ad };
     return { cls: ' ex', style: '', text: v, title: 'Tanımsız kod' };
   }
 
@@ -374,7 +381,7 @@
       var hol = month.holidays.indexOf(d) >= 0, c = st.daily[d];
       h += '<tr' + (hol ? ' class="hol"' : '') + '><th' + (EDIT ? ' class="can" data-hday="' + d + '" title="Tatil olarak işaretle / kaldır"' : '') + '>' +
         '<span class="dn">' + d + '</span><span class="dw">' + DAYS_SHORT[weekday(S.ym, d)] + '</span>' +
-        '<span class="badge b' + Math.min(c, 2) + '">' + c + '</span></th>';
+        '<span class="badge b' + dayLevel(c) + '" title="O gün nöbet/mesai tutan hekim sayısı">' + c + '</span></th>';
       phys.forEach(function (p) {
         var v = month.schedule[p.id + '-' + d] || '', cv = cellView(p, v);
         var sel = S.sel && S.sel.p === p.id && S.sel.d === d ? ' sel' : '';
@@ -550,8 +557,14 @@
         '<div class="fields" style="margin-top:8px">' +
         '<div class="field"><label>Unvanlar (virgülle)</label><input type="text" data-sf="unvanlar" data-list="1" value="' + esc((d.unvanlar || []).join(', ')) + '"></div>' +
         f('uzmanAnahtarKelime', 'Uzman anahtar kelimesi') +
-        '<div class="field"><label>Mazeret rengi (renkli liste)</label><input type="color" data-sf="mazeretRengi" value="' + esc(d.mazeretRengi) + '"></div>' +
+        '<div class="field"><label>Mazeret rengi (çizelge ve renkli liste)</label><input type="color" data-sf="mazeretRengi" value="' + esc(d.mazeretRengi) + '"></div>' +
         '<div class="field"><label>Tatil rengi (Excel)</label><input type="color" data-sf="tatilRengi" value="' + esc(d.tatilRengi) + '"></div></div>' +
+        '<p class="note" style="margin-top:14px"><b>Günlük hekim sayısı renkleri</b> — çizelgede gün numarasının yanındaki sayı. ' +
+        'Bu sayı ve üstü yeşil, sarı eşiği ile yeşil eşiğinin altı arası sarı, sarı eşiğinin altı kırmızı görünür.</p>' +
+        '<div class="fields">' +
+        '<div class="field"><label><span class="badge b2">✓</span> Yeşil: en az kaç hekim</label><input type="text" inputmode="numeric" data-sf="gunlukHekimEsik.yesil" data-num="1" value="' + esc((d.gunlukHekimEsik || {}).yesil) + '"></div>' +
+        '<div class="field"><label><span class="badge b1">!</span> Sarı: en az kaç hekim</label><input type="text" inputmode="numeric" data-sf="gunlukHekimEsik.sari" data-num="1" value="' + esc((d.gunlukHekimEsik || {}).sari) + '"></div>' +
+        '<p class="note" style="align-self:end">' + esikOrnek(d.gunlukHekimEsik) + '</p></div>' +
         '<p class="note" style="margin-top:12px">Unvanında anahtar kelime geçen hekimler puantajda <b>UZM.DR.</b> yazılır ve en üstte sıralanır; diğerleri <b>TABİP</b>.</p>' +
         '<div class="checks">' + check('haftaSonuTatil', 'Yeni açılan aylarda cumartesi/pazar otomatik tatil işaretlensin') +
         check('puantajBuyukHarf', 'Puantajda ad soyad BÜYÜK HARF yazılsın (Türkçe kurallarıyla)') +
@@ -754,7 +767,18 @@
     renderTop(); renderStats(); renderMain();   // pencereyi yeniden çizme: odak kaybolmasın
   }
 
+  function esikOrnek(e) {
+    e = e || {};
+    var y = +e.yesil, s = +e.sari;
+    if (!(s >= 1 && y >= s)) return 'Sarı eşiği 1 veya üstü, yeşil eşiği de sarıdan küçük olmamalı.';
+    var sari = s === y - 1 ? s : s + '-' + (y - 1);
+    return 'Örnek: 0' + (s > 1 ? '-' + (s - 1) : '') + ' kişi kırmızı' + (y > s ? ', ' + sari + ' kişi sarı' : '') + ', ' + y + ' ve üstü yeşil.';
+  }
+
   function validateSettings(d) {
+    var e = d.gunlukHekimEsik || {};
+    if (!(Number.isInteger(e.yesil) && Number.isInteger(e.sari) && e.sari >= 1 && e.sari <= e.yesil && e.yesil <= 50))
+      return 'Günlük hekim eşikleri: sarı en az 1, yeşil sarıdan küçük olmamalı (en fazla 50).';
     var codes = {};
     for (var i = 0; i < d.nobetTipleri.length; i++) {
       var t = d.nobetTipleri[i];
@@ -964,8 +988,10 @@
     if (t.hasAttribute('data-sf')) {
       var val = t.type === 'checkbox' ? t.checked
         : t.hasAttribute('data-list') ? t.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean)
-        : t.type === 'color' ? t.value.toUpperCase() : t.value;
+        : t.type === 'color' ? t.value.toUpperCase()
+        : t.hasAttribute('data-num') ? parseInt(t.value, 10) : t.value;
       setPath(d, t.getAttribute('data-sf'), val);
+      if (t.hasAttribute('data-num')) renderModal();   // eşik örneğini güncelle
     }
     if (t.hasAttribute('data-ex')) d.mazeretKodlari[i][t.getAttribute('data-ex')] = t.type === 'checkbox' ? t.checked : t.value;
     if (t.hasAttribute('data-nt')) d.nobetTipleri[i][t.getAttribute('data-nt')] = t.value;

@@ -278,6 +278,14 @@ HEX_RE = re.compile(r'^#[0-9A-Fa-f]{6}$')
 
 
 def validate_settings(s):
+    esik = s.get('gunlukHekimEsik') or {}
+    try:
+        yesil, sari = int(esik.get('yesil')), int(esik.get('sari'))
+    except (TypeError, ValueError):
+        raise ValueError('Günlük hekim eşikleri tam sayı olmalı')
+    if not 1 <= sari <= yesil <= 50:
+        raise ValueError('Eşikler: 1 ≤ sarı ≤ yeşil ≤ 50 olmalı')
+    s['gunlukHekimEsik'] = {'yesil': yesil, 'sari': sari}
     for key in ('mazeretRengi', 'tatilRengi'):
         if not HEX_RE.match(str(s.get(key))):
             raise ValueError('Renk ayarı hatalı: %s' % key)

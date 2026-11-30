@@ -61,6 +61,8 @@ DEFAULT_SETTINGS = {
     'haftaSonuTatil': True,
     'mazeretRengi': '#A9A9A9',
     'tatilRengi': '#D1D5DB',
+    # Çizelgedeki günlük hekim sayısı rozeti: sayı >= yesil ise yeşil, >= sari ise sarı, aksi halde kırmızı
+    'gunlukHekimEsik': {'yesil': 3, 'sari': 1},
     'imzaAlanlari': {
         'hazirlayan': 'ACİL SERVİS SORUMLU HEKİMİ',
         'harcamaYetkilisi': 'HARCAMA YETKİLİSİ',
