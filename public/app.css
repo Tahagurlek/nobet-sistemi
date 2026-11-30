@@ -150,7 +150,8 @@ table { border-collapse: separate; border-spacing: 0; }
 .edit .grid td.c { cursor: pointer; }
 .edit .grid td.c:hover { box-shadow: inset 0 0 0 2px #F9C3AE; }
 .grid tr.hol td.c, .grid td.c.hol { background: var(--holiday-cell); }
-.grid td.c.ex { background: var(--excuse-bg); color: var(--excuse-text); font-size: 12px; }
+/* Mazeret ve sürükleme vurgusu tatil/hafta sonu satırlarında da görünsün (tatil grisinden öncelikli) */
+.grid td.c.ex, .grid tr.hol td.c.ex { background: var(--excuse-bg); color: var(--excuse-text); font-size: 12px; }
 .grid td.c.sel { box-shadow: inset 0 0 0 2px var(--primary) !important; }
 
 /* ---------- Belge tabloları (Nöbet İsimleri / Puantaj) ---------- */
@@ -220,7 +221,7 @@ input[type=color] { width: 34px; height: 30px; padding: 2px; border: 1px solid v
 
 /* ---------- Masaüstü uygulamasıyla eşitlenen öğeler ---------- */
 .grid td.c[draggable="true"] { cursor: grab; }
-.grid td.c.dragover { box-shadow: inset 0 0 0 2px var(--primary); background: var(--primary-soft); }
+.grid td.c.dragover, .grid tr.hol td.c.dragover { box-shadow: inset 0 0 0 2px var(--primary); background: var(--primary-soft); }
 .checks { display: flex; flex-direction: column; gap: 8px; }
 .checkrow { display: flex; gap: 8px; align-items: center; cursor: pointer; }
 .userrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
